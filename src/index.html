@@ -9,13 +9,30 @@
   <body>
     <div class="layout">
       <aside class="side side-left" aria-label="Instructions">
+        <h2>Controls</h2>
+        <ul class="keys">
+          <li><kbd>Space</kbd> New game</li>
+          <li><kbd>S</kbd> Show solution</li>
+          <li><kbd>R</kbd> Restart attempt</li>
+        </ul>
       </aside>
 
       <main class="center">
-        <div id="game-frame" class="game-frame"></div>
+        <div id="game-frame" class="game-frame" data-phase="waiting">
+          <div id="placeholder" class="placeholder" role="status">Waiting to start</div>
+        </div>
       </main>
 
       <aside class="side side-right" aria-label="Stats">
+        <h2>Stats</h2>
+        <dl class="stats">
+          <dt>Status</dt>
+          <dd id="stat-status">Waiting to start</dd>
+          <dt>Games played</dt>
+          <dd id="stat-games">0</dd>
+          <dt>Last action</dt>
+          <dd id="stat-message"></dd>
+        </dl>
       </aside>
     </div>
 

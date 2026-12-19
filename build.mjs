@@ -1,6 +1,15 @@
 import * as esbuild from "esbuild";
+import { cpSync, existsSync, mkdirSync } from "node:fs";
 
 const dev = process.argv.includes("--dev");
+
+const copyStatic = () => {
+  mkdirSync("dist", { recursive: true });
+  cpSync("node_modules/@ruffle-rs/ruffle", "dist/ruffle", { recursive: true });
+  if (existsSync("src/assets")) {
+    cpSync("src/assets", "dist/assets", { recursive: true });
+  }
+};
 
 const options = {
   entryPoints: ["src/main.ts", "src/style.css", "src/index.html"],
@@ -12,6 +21,8 @@ const options = {
   loader: { ".html": "copy" },
   logLevel: "info",
 };
+
+copyStatic();
 
 if (dev) {
   const ctx = await esbuild.context({

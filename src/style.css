@@ -4,6 +4,7 @@
 
 body {
   margin: 0;
+  font-family: system-ui, sans-serif;
 }
 
 .layout {
@@ -15,8 +16,72 @@ body {
 }
 
 .game-frame {
+  position: relative;
   width: 100%;
   aspect-ratio: 760 / 480;
+  background: #111;
+  color: #ddd;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.game-frame > ruffle-player,
+.game-frame > * {
+  width: 100%;
+  height: 100%;
+}
+
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  letter-spacing: 0.04em;
+}
+
+.game-frame[data-phase="playing"] .placeholder {
+  display: none;
+}
+
+.game-frame[data-phase="error"] .placeholder {
+  color: #ff8a8a;
+}
+
+.side h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+
+.keys {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 3.5rem;
+  margin-right: 0.5rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid #888;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  text-align: center;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.stats dt {
+  font-size: 0.8rem;
+  opacity: 0.7;
+  margin-top: 0.75rem;
+}
+
+.stats dd {
+  margin: 0;
 }
 
 /* Stack vertically on narrow screens: game first, info below */
