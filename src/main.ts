@@ -1,10 +1,15 @@
+import { type Board, encodeBoard, generateBoard } from "./colorLock";
+
 const SWF_URL = "./assets/colorLock.swf";
 const RUFFLE_BASE = "./ruffle/";
+/** SWF parameter carrying the starting board */
+const BOARD_PARAM = "startBoard";
 
 // ---------- Ruffle types (minimal) ----------
 type RufflePlayerElement = HTMLElement & {
   load(options: {
     url: string;
+    parameters?: Record<string, string>;
     autoplay?: "auto" | "on" | "off";
     unmuteOverlay?: "visible" | "hidden";
     splashScreen?: boolean;
@@ -50,12 +55,14 @@ type State = Readonly<{
   phase: Phase;
   games: number;
   lastAction: string;
+  /** Initial position of the current game */
+  board: Board | null;
   game: Game | null;
 }>;
 
 type Action =
   | { type: "ruffle-ready" }
-  | { type: "new-game" }
+  | { type: "new-game"; board: Board }
   | { type: "game-loaded" }
   | { type: "load-failed"; error: string }
   | { type: "game-started"; start: number }
@@ -63,18 +70,18 @@ type Action =
   | { type: "show-solution" }
   | { type: "restart" };
 
-const initialState: State = { phase: "waiting", games: 0, lastAction: "None", game: null };
+const initialState: State = { phase: "waiting", games: 0, lastAction: "None", board: null, game: null };
 
 const reduce = (state: State, action: Action): State => {
   switch (action.type) {
     case "ruffle-ready":
       return { ...state };
     case "new-game":
-      return { ...state, phase: "loading", games: state.games + 1, game: null };
+      return { ...state, phase: "loading", games: state.games + 1, board: action.board, game: null };
     case "game-loaded":
       return { ...state, phase: "playing", lastAction: "Started new game" };
     case "load-failed":
-      return { ...state, phase: "error" };
+      return { ...state, phase: "error", lastAction: action.error };
     case "game-started":
       return {
         ...state,
@@ -98,7 +105,10 @@ const reduce = (state: State, action: Action): State => {
     case "show-solution":
       return { ...state, lastAction: "Show solution (not implemented yet)" };
     case "restart":
-      return { ...state, lastAction: "Restart attempt (not implemented yet)" };
+      // nothing to restart until a game has been dealt
+      if (!state.board) return state;
+      // same board, but it counts as another game played
+      return { ...state, phase: "loading", games: state.games + 1, game: null };
   }
 };
 
@@ -111,11 +121,11 @@ const phaseLabel: Readonly<Record<Phase, string>> = {
   error: "Error",
 };
 
-const keyToAction = (e: KeyboardEvent): Action | null => {
+const keyToAction = (e: KeyboardEvent, newBoard: () => Board): Action | null => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return null;
   switch (e.code) {
     case "Space":
-      return { type: "new-game" };
+      return { type: "new-game", board: newBoard() };
     case "KeyS":
       return { type: "show-solution" };
     case "KeyR":
@@ -125,8 +135,22 @@ const keyToAction = (e: KeyboardEvent): Action | null => {
   }
 };
 
-/** if an action needs the game to load */
-const needsGameLoad = (action: Action): boolean => action.type === "new-game";
+type LoadableState = State & { board: Board };
+
+/**
+ * Whether an action needs the game (re)loaded, judged on the state after the action was applied
+ * Narrows the state, so the board to load is known to exist
+ */
+const needsGameLoad = (action: Action, state: State): state is LoadableState => {
+  switch (action.type) {
+    case "new-game":
+    case "restart":
+      // a restart only reloads once a board has been dealt
+      return state.board !== null;
+    default:
+      return false;
+  }
+};
 
 /** A game is "live" once it has started and until it is solved */
 const isLive = (game: Game | null): game is Game => game !== null && !game.solved;
@@ -271,8 +295,15 @@ const start = async (): Promise<void> => {
   let player: RufflePlayerElement | null = null;
   let timerId: number | null = null;
 
-  const loadGame = (p: RufflePlayerElement): Promise<void> =>
-    p.load({ url: SWF_URL, autoplay: "on", unmuteOverlay: "hidden", splashScreen: false, allowScriptAccess: true });
+  const loadGame = (p: RufflePlayerElement, board: Board): Promise<void> =>
+    p.load({
+      url: SWF_URL,
+      parameters: { [BOARD_PARAM]: encodeBoard(board) },
+      autoplay: "on",
+      unmuteOverlay: "hidden",
+      splashScreen: false,
+      allowScriptAccess: true,
+    });
 
   const tickTimer = (): void => {
     if (isLive(state.game)) {
@@ -295,8 +326,8 @@ const start = async (): Promise<void> => {
     render(state);
     syncTimer();
 
-    if (needsGameLoad(action) && player) {
-      loadGame(player).then(
+    if (player && needsGameLoad(action, state)) {
+      loadGame(player, state.board).then(
         () => dispatch({ type: "game-loaded" }),
         (e) => dispatch({ type: "load-failed", error: toMessage(e) }),
       );
@@ -310,7 +341,7 @@ const start = async (): Promise<void> => {
   render(state);
 
   window.addEventListener("keydown", (e) => {
-    const action = keyToAction(e);
+    const action = keyToAction(e, generateBoard);
     if (!action) return;
     e.preventDefault();
     // Ignore game-affecting keys until Ruffle is ready.

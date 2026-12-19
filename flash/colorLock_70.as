@@ -95,11 +95,49 @@ function buildOuter()
       outer.push(parseInt(_loc3_));
    }
 }
-// MODIFICATION: emits the start time
+// NEW: reads the starting position from the "startBoard" parameter (FlashVar).
+// Format: 8 digits, outer ring slots 1-4 then inner ring slots 1-4
+// (0 empty, 1 green, 2 yellow, 3 blue, 4 red), e.g. "41230312"
+// if the parameter is present and valid, fills outer/inner and returns true.
+// otherwise returns false and changes nothing.
+function loadBoardFromParam()
+{
+   var s = String(_root.startBoard);
+   if(s.length != 8)
+   {
+      return false;
+   }
+   var digits = new Array();
+   var counts = [0,0,0,0,0];
+   var i = 0;
+   while(i < 8)
+   {
+      var d = parseInt(s.charAt(i),10);
+      if(isNaN(d) || d < 0 || d > 4)
+      {
+         return false;
+      }
+      digits.push(d);
+      counts[d] = counts[d] + 1;
+      i = i + 1;
+   }
+   // exactly one empty, one red, two each of green / yellow / blue
+   if(counts[0] != 1 || counts[1] != 2 || counts[2] != 2 || counts[3] != 2 || counts[4] != 1)
+   {
+      return false;
+   }
+   outer = digits.slice(0,4);
+   inner = digits.slice(4,8);
+   return true;
+}
+// MODIFICATION: emits the start time, uses the startBoard parameter when valid, else a random board
 function startGame()
 {
-   buildInner();
-   buildOuter();
+   if(!loadBoardFromParam())
+   {
+      buildInner();
+      buildOuter();
+   }
    var _loc2_ = 1;
    while(_loc2_ < 5)
    {
