@@ -1,9 +1,11 @@
-import { type Board, encodeBoard, generateBoard } from "./colorLock";
+import { type Board, decodeBoard, encodeBoard, generateBoard } from "./colorLock";
 
 const SWF_URL = "./assets/colorLock.swf";
 const RUFFLE_BASE = "./ruffle/";
 /** SWF parameter carrying the starting board */
 const BOARD_PARAM = "startBoard";
+/** Page query parameter carrying the board */
+const BOARD_QUERY_PARAM = "board";
 
 // ---------- Ruffle types (minimal) ----------
 type RufflePlayerElement = HTMLElement & {
@@ -286,6 +288,22 @@ const loadRuffle = async (): Promise<RufflePlayerElement> => {
 
 const toMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+// ---------- URL (effects) ----------
+
+/** Reads the board from the query string, or null if absent or invalid */
+const readBoardFromUrl = (): Board | null => {
+  const raw = new URLSearchParams(window.location.search).get(BOARD_QUERY_PARAM);
+  if (!raw) return null;
+  return decodeBoard(raw) ?? null;
+};
+
+/** Writes the board to the query string without adding a history entry */
+const writeBoardToUrl = (board: Board): void => {
+  const url = new URL(window.location.href);
+  url.searchParams.set(BOARD_QUERY_PARAM, encodeBoard(board));
+  window.history.replaceState(null, "", url);
+};
+
 // ---------- wiring ----------
 
 const TIMER_INTERVAL_MS = 1000 / 60;
@@ -294,6 +312,8 @@ const start = async (): Promise<void> => {
   let state = initialState;
   let player: RufflePlayerElement | null = null;
   let timerId: number | null = null;
+  /** Board from the URL when loaded, to skip generating first one */
+  let pendingBoard: Board | null = readBoardFromUrl();
 
   const loadGame = (p: RufflePlayerElement, board: Board): Promise<void> =>
     p.load({
@@ -326,6 +346,11 @@ const start = async (): Promise<void> => {
     render(state);
     syncTimer();
 
+    if (action.type === "new-game") {
+      if (action.board === pendingBoard) pendingBoard = null;
+      writeBoardToUrl(action.board);
+    }
+
     if (player && needsGameLoad(action, state)) {
       loadGame(player, state.board).then(
         () => dispatch({ type: "game-loaded" }),
@@ -341,7 +366,7 @@ const start = async (): Promise<void> => {
   render(state);
 
   window.addEventListener("keydown", (e) => {
-    const action = keyToAction(e, generateBoard);
+    const action = keyToAction(e, () => pendingBoard ?? generateBoard());
     if (!action) return;
     e.preventDefault();
     // Ignore game-affecting keys until Ruffle is ready.
