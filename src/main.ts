@@ -8,6 +8,7 @@ type RufflePlayerElement = HTMLElement & {
     autoplay?: "auto" | "on" | "off";
     unmuteOverlay?: "visible" | "hidden";
     splashScreen?: boolean;
+    allowScriptAccess?: boolean;
   }): Promise<void>;
 };
 
@@ -19,6 +20,17 @@ type RuffleApi = {
 declare global {
   interface Window {
     RufflePlayer?: RuffleApi;
+    /** Called by the SWF
+     * `start` is the ms epoch of when the game started
+     * */
+    onGameStart: (start: number) => void;
+    /**
+     * Called by the SWF
+     * `move` move number played
+     * `time` is the ms epoch of when the move was played
+     * `solved` if the game ended
+     * */
+    onGameMove: (move: number, time: number, solved: boolean) => void;
   }
 }
 
@@ -26,10 +38,19 @@ declare global {
 
 type Phase = "waiting" | "loading" | "playing" | "error";
 
+type Move = Readonly<{ move: number; time: number }>;
+
+type Game = Readonly<{
+  startedAt: number;
+  moves: readonly Move[];
+  solved: boolean;
+}>;
+
 type State = Readonly<{
   phase: Phase;
   games: number;
   lastAction: string;
+  game: Game | null;
 }>;
 
 type Action =
@@ -37,21 +58,43 @@ type Action =
   | { type: "new-game" }
   | { type: "game-loaded" }
   | { type: "load-failed"; error: string }
+  | { type: "game-started"; start: number }
+  | { type: "game-move"; move: number; time: number; solved: boolean }
   | { type: "show-solution" }
   | { type: "restart" };
 
-const initialState: State = { phase: "waiting", games: 0, lastAction: "None" };
+const initialState: State = { phase: "waiting", games: 0, lastAction: "None", game: null };
 
 const reduce = (state: State, action: Action): State => {
   switch (action.type) {
     case "ruffle-ready":
       return { ...state };
     case "new-game":
-      return { ...state, phase: "loading", games: state.games + 1 };
+      return { ...state, phase: "loading", games: state.games + 1, game: null };
     case "game-loaded":
       return { ...state, phase: "playing", lastAction: "Started new game" };
     case "load-failed":
       return { ...state, phase: "error" };
+    case "game-started":
+      return {
+        ...state,
+        game: { startedAt: action.start, moves: [], solved: false },
+        lastAction: "Game started",
+      };
+    case "game-move": {
+      const { game } = state;
+      // ignore moves with no active game, and lock the state once solved
+      if (!game || game.solved) return state;
+      return {
+        ...state,
+        game: {
+          ...game,
+          moves: [...game.moves, { move: action.move, time: action.time }],
+          solved: action.solved,
+        },
+        lastAction: action.solved ? "Game Cleared" : `Move ${action.move}`,
+      };
+    }
     case "show-solution":
       return { ...state, lastAction: "Show solution (not implemented yet)" };
     case "restart":
@@ -83,8 +126,54 @@ const keyToAction = (e: KeyboardEvent): Action | null => {
 };
 
 /** if an action needs the game to load */
-const needsGameLoad = (action: Action): boolean =>
-  action.type === "new-game";
+const needsGameLoad = (action: Action): boolean => action.type === "new-game";
+
+/** A game is "live" once it has started and until it is solved */
+const isLive = (game: Game | null): game is Game => game !== null && !game.solved;
+
+const formatSeconds = (ms: number): string => `${(ms / 1000).toFixed(2)} s`;
+
+type MoveTiming = Readonly<{
+  move: number;
+  /** ms since the previous move (or since game start for the first move) */
+  duration: number;
+}>;
+
+type GameStats = Readonly<{
+  totalTime: number;
+  totalMoves: number;
+  firstMoveTime: number;
+  meanMoveTime: number;
+  stdevMoveTime: number;
+  timings: readonly MoveTiming[];
+}>;
+
+const computeStats = (game: Game): GameStats | null => {
+  const { moves, startedAt } = game;
+  const first = moves[0];
+  const last = moves[moves.length - 1];
+  if (!first || !last) return null;
+
+  let prevTime = startedAt;
+  const timings: MoveTiming[] = [];
+  for (const m of moves) {
+    timings.push({ move: m.move, duration: m.time - prevTime });
+    prevTime = m.time;
+  }
+
+  const durations = timings.map((t) => t.duration);
+  const mean = durations.reduce((a, b) => a + b, 0) / durations.length;
+  const variance = durations.reduce((a, b) => a + (b - mean) ** 2, 0) / durations.length;
+
+  return {
+    totalTime: last.time - startedAt,
+    totalMoves: moves.length,
+    firstMoveTime: first.time - startedAt,
+    meanMoveTime: mean,
+    stdevMoveTime: Math.sqrt(variance),
+    timings,
+  };
+};
 
 // ---------- DOM (effects) ----------
 
@@ -97,18 +186,57 @@ const byId = <T extends HTMLElement>(id: string): T => {
 const dom = {
   frame: byId<HTMLDivElement>("game-frame"),
   placeholder: byId<HTMLDivElement>("placeholder"),
+
+  sessionLive: byId<HTMLElement>("session-live"),
+  liveTimer: byId<HTMLElement>("live-timer"),
   status: byId<HTMLElement>("stat-status"),
   games: byId<HTMLElement>("stat-games"),
   message: byId<HTMLElement>("stat-message"),
+
+  gameStats: byId<HTMLElement>("game-stats"),
+  totalTime: byId<HTMLElement>("game-total-time"),
+  totalMoves: byId<HTMLElement>("game-total-moves"),
+  firstMove: byId<HTMLElement>("game-first-move"),
+  meanMove: byId<HTMLElement>("game-mean-move"),
+  stdevMove: byId<HTMLElement>("game-stdev-move"),
+  moveRows: byId<HTMLTableSectionElement>("game-move-rows"),
+};
+
+const renderMoveRows = (stats: GameStats): void => {
+  const rows = stats.timings.map(({ move, duration }) => {
+    const tr = document.createElement("tr");
+    for (const text of [String(move), formatSeconds(duration)]) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      tr.appendChild(td);
+    }
+    return tr;
+  });
+  dom.moveRows.replaceChildren(...rows);
 };
 
 const render = (state: State): void => {
   dom.frame.dataset.phase = state.phase;
   dom.placeholder.textContent =
     state.phase === "error" ? state.lastAction : phaseLabel[state.phase];
+
+  // add timer once a game is live
+  dom.sessionLive.hidden = !isLive(state.game);
   dom.status.textContent = phaseLabel[state.phase];
   dom.games.textContent = String(state.games);
   dom.message.textContent = state.lastAction;
+
+  // game stats are shown upon completing a game
+  const stats = state.game?.solved ? computeStats(state.game) : null;
+  dom.gameStats.hidden = stats === null;
+  if (stats && state.game) {
+    dom.totalTime.textContent = formatSeconds(stats.totalTime);
+    dom.totalMoves.textContent = String(stats.totalMoves);
+    dom.firstMove.textContent = formatSeconds(stats.firstMoveTime);
+    dom.meanMove.textContent = formatSeconds(stats.meanMoveTime);
+    dom.stdevMove.textContent = formatSeconds(stats.stdevMoveTime);
+    renderMoveRows(stats);
+  }
 };
 
 // ---------- Ruffle (effects) ----------
@@ -136,16 +264,36 @@ const toMessage = (e: unknown): string => (e instanceof Error ? e.message : Stri
 
 // ---------- wiring ----------
 
+const TIMER_INTERVAL_MS = 1000 / 60;
+
 const start = async (): Promise<void> => {
   let state = initialState;
   let player: RufflePlayerElement | null = null;
+  let timerId: number | null = null;
 
   const loadGame = (p: RufflePlayerElement): Promise<void> =>
-    p.load({ url: SWF_URL, autoplay: "on", unmuteOverlay: "hidden", splashScreen: false });
+    p.load({ url: SWF_URL, autoplay: "on", unmuteOverlay: "hidden", splashScreen: false, allowScriptAccess: true });
+
+  const tickTimer = (): void => {
+    if (isLive(state.game)) {
+      dom.liveTimer.textContent = formatSeconds(Date.now() - state.game.startedAt);
+    }
+  };
+
+  const syncTimer = (): void => {
+    if (isLive(state.game)) {
+      tickTimer();
+      if (timerId === null) timerId = window.setInterval(tickTimer, TIMER_INTERVAL_MS);
+    } else if (timerId !== null) {
+      window.clearInterval(timerId);
+      timerId = null;
+    }
+  };
 
   const dispatch = (action: Action): void => {
     state = reduce(state, action);
     render(state);
+    syncTimer();
 
     if (needsGameLoad(action) && player) {
       loadGame(player).then(
@@ -154,6 +302,10 @@ const start = async (): Promise<void> => {
       );
     }
   };
+
+  // Callbacks invoked by the SWF
+  window.onGameStart = (startMs) => dispatch({ type: "game-started", start: startMs });
+  window.onGameMove = (move, time, solved) => dispatch({ type: "game-move", move, time, solved });
 
   render(state);
 

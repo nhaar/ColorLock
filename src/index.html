@@ -24,7 +24,8 @@
       </main>
 
       <aside class="side side-right" aria-label="Stats">
-        <h2>Stats</h2>
+      <section>
+        <h2>Session Stats</h2>
         <dl class="stats">
           <dt>Status</dt>
           <dd id="stat-status">Waiting to start</dd>
@@ -32,7 +33,39 @@
           <dd id="stat-games">0</dd>
           <dt>Last action</dt>
           <dd id="stat-message"></dd>
+          <div id="session-live" hidden>
+            <dt>Time</dt>
+            <dd id="live-timer" class="timer"></dd>
+          </div>
         </dl>
+      </section>
+
+        <section id="game-stats" hidden>
+          <h2>Game Stats</h2>
+          <dl class="stats">
+            <dt>Total time</dt>
+            <dd id="game-total-time"></dd>
+            <dt>Total moves</dt>
+            <dd id="game-total-moves"></dd>
+          </dl>
+
+          <h3>Detailed stats</h3>
+          <dl class="stats">
+            <dt>Time to first move</dt>
+            <dd id="game-first-move"></dd>
+            <dt>Average time per move</dt>
+            <dd id="game-mean-move"></dd>
+            <dt>Std. dev. of time per move</dt>
+            <dd id="game-stdev-move"></dd>
+          </dl>
+
+          <table class="move-table">
+            <thead>
+              <tr><th scope="col">Move</th><th scope="col">Time</th></tr>
+            </thead>
+            <tbody id="game-move-rows"></tbody>
+          </table>
+        </section>
       </aside>
     </div>
 

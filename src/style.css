@@ -93,3 +93,40 @@ kbd {
     order: -1;
   }
 }
+
+[hidden] {
+  display: none !important;
+}
+
+.side section + section {
+  margin-top: 1.5rem;
+}
+
+.side h3 {
+  margin: 1rem 0 0;
+  font-size: 0.95rem;
+}
+
+.timer {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.move-table {
+  margin-top: 0.75rem;
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.move-table th,
+.move-table td {
+  padding: 0.2rem 0.5rem;
+  text-align: right;
+  border-bottom: 1px solid #ddd;
+}
+
+.move-table th:first-child,
+.move-table td:first-child {
+  text-align: left;
+}
