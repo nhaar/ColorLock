@@ -88,3 +88,95 @@ export const decodeBoard = (config: string): Board | null => {
   const board: Board = { outer: cells.slice(0, RING_SIZE), inner: cells.slice(RING_SIZE) };
   return isValidBoard(board) ? board : null;
 };
+
+// ---------- solving ----------
+
+/** 1-4 = click outer slots 1..4, 5-8 = click inner slots 1..4 */
+export type Move = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+/** Find the flat board indices (0-7) adjacent to cell i: other ring same slot, plus both ring neighbours */
+const neighbours = (i: number): number[] => {
+  const ring = Math.floor(i / RING_SIZE);
+  const slot = i % RING_SIZE;
+  return [
+    (1 - ring) * RING_SIZE + slot,
+    ring * RING_SIZE + ((slot + 1) % RING_SIZE),
+    ring * RING_SIZE + ((slot + RING_SIZE - 1) % RING_SIZE),
+  ];
+};
+
+/**
+ * Update board after clicking on a tile
+ * 
+ * Returns the new board, or null if the click does nothing (tile is blocked, or cell is empty) */
+export const applyMove = (board: Board, move: Move): Board | null => {
+  const cells = [...board.outer, ...board.inner];
+  const from = move - 1;
+  const tile = cells[from] as Tile;
+  if (tile === 0) return null;
+  const to = neighbours(from).find((j) => cells[j] === 0);
+  if (to === undefined) return null;
+  cells[to] = tile;
+  cells[from] = 0;
+  return {
+    outer: cells.slice(0, RING_SIZE) as Tile[],
+    inner: cells.slice(RING_SIZE) as Tile[],
+  };
+};
+
+/**
+ * Returns every shortest solution (as lists of moves)
+ * - already solved: [[]] (one solution, zero moves)
+ * - unsolvable: []
+ * returns `null` if board is invalid
+ */
+export const solveBoard = (board: Board): Move[][] | null => {
+  if (!isValidBoard(board)) return null;
+
+  const goal = encodeBoard(SOLVED_BOARD);
+  const start = encodeBoard(board);
+  if (start === goal) return [[]];
+
+  // for each reached position: every (previous position, move) pair on a shortest route to it
+  const parents = new Map<string, { from: string; move: Move }[]>();
+  const depth = new Map<string, number>([[start, 0]]);
+  let frontier = [start];
+
+  while (frontier.length > 0 && !depth.has(goal)) {
+    const next: string[] = [];
+    for (const key of frontier) {
+      const current = decodeBoard(key) as Board;
+      const nextDepth = (depth.get(key) as number) + 1;
+      for (let move = 1; move <= 8; move++) {
+        const after = applyMove(current, move as Move);
+        if (!after) continue;
+        const afterKey = encodeBoard(after);
+        const seen = depth.get(afterKey);
+        if (seen === undefined) {
+          depth.set(afterKey, nextDepth);
+          parents.set(afterKey, [{ from: key, move: move as Move }]);
+          next.push(afterKey);
+        } else if (seen === nextDepth) {
+          (parents.get(afterKey) as { from: string; move: Move }[]).push({ from: key, move: move as Move });
+        }
+      }
+    }
+    frontier = next;
+  }
+
+  if (!depth.has(goal)) return [];
+
+  // walk back from the goal through every shortest-path parent
+  const solutions: Move[][] = [];
+  const walk = (key: string, suffix: Move[]): void => {
+    if (key === start) {
+      solutions.push(suffix);
+      return;
+    }
+    for (const { from, move } of parents.get(key) as { from: string; move: Move }[]) {
+      walk(from, [move, ...suffix]);
+    }
+  };
+  walk(goal, []);
+  return solutions;
+};

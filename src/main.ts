@@ -1,4 +1,4 @@
-import { type Board, decodeBoard, encodeBoard, generateBoard } from "./colorLock";
+import { type Board, type Move, decodeBoard, encodeBoard, generateBoard, solveBoard  } from "./colorLock";
 
 const SWF_URL = "./assets/colorLock.swf";
 const RUFFLE_BASE = "./ruffle/";
@@ -45,13 +45,15 @@ declare global {
 
 type Phase = "waiting" | "loading" | "playing" | "error";
 
-type Move = Readonly<{ move: number; time: number }>;
+type PlayerMove = Readonly<{ move: number; time: number }>;
 
 type Game = Readonly<{
   startedAt: number;
-  moves: readonly Move[];
+  moves: readonly PlayerMove[];
   solved: boolean;
 }>;
+
+type Solutions = readonly (readonly Move[])[];
 
 type State = Readonly<{
   phase: Phase;
@@ -60,6 +62,8 @@ type State = Readonly<{
   /** Initial position of the current game */
   board: Board | null;
   game: Game | null;
+  /** Solutions being displayed */
+  solutions: Solutions | null;
 }>;
 
 type Action =
@@ -72,14 +76,28 @@ type Action =
   | { type: "show-solution" }
   | { type: "restart" };
 
-const initialState: State = { phase: "waiting", games: 0, lastAction: "None", board: null, game: null };
+const initialState: State = {
+  phase: "waiting",
+  games: 0,
+  lastAction: "None",
+  board: null,
+  game: null,
+  solutions: null,
+};
 
 const reduce = (state: State, action: Action): State => {
   switch (action.type) {
     case "ruffle-ready":
       return { ...state };
     case "new-game":
-      return { ...state, phase: "loading", games: state.games + 1, board: action.board, game: null };
+      return {
+        ...state,
+        phase: "loading",
+        games: state.games + 1,
+        board: action.board,
+        game: null,
+        solutions: null,
+      };
     case "game-loaded":
       return { ...state, phase: "playing", lastAction: "Started new game" };
     case "load-failed":
@@ -105,7 +123,12 @@ const reduce = (state: State, action: Action): State => {
       };
     }
     case "show-solution":
-      return { ...state, lastAction: "Show solution (not implemented yet)" };
+      if (!state.board) return state;
+      return {
+        ...state,
+        solutions: solveBoard(state.board),
+        lastAction: "Revealed solution",
+      };
     case "restart":
       // nothing to restart until a game has been dealt
       if (!state.board) return state;
@@ -226,6 +249,11 @@ const dom = {
   meanMove: byId<HTMLElement>("game-mean-move"),
   stdevMove: byId<HTMLElement>("game-stdev-move"),
   moveRows: byId<HTMLTableSectionElement>("game-move-rows"),
+
+  answer: byId<HTMLElement>("answer"),
+  answerCount: byId<HTMLElement>("answer-count"),
+  answerMoves: byId<HTMLElement>("answer-moves"),
+  answerList: byId<HTMLOListElement>("answer-list"),
 };
 
 const renderMoveRows = (stats: GameStats): void => {
@@ -239,6 +267,22 @@ const renderMoveRows = (stats: GameStats): void => {
     return tr;
   });
   dom.moveRows.replaceChildren(...rows);
+};
+
+const renderAnswer = (solutions: Solutions | null): void => {
+  dom.answer.hidden = solutions === null;
+  if (!solutions) return;
+
+  dom.answerCount.textContent = String(solutions.length);
+  // all have same length
+  dom.answerMoves.textContent = solutions[0] ? String(solutions[0].length) : "";
+
+  const items = solutions.map((solution) => {
+    const li = document.createElement("li");
+    li.textContent = solution.join(" ");
+    return li;
+  });
+  dom.answerList.replaceChildren(...items);
 };
 
 const render = (state: State): void => {
@@ -263,6 +307,8 @@ const render = (state: State): void => {
     dom.stdevMove.textContent = formatSeconds(stats.stdevMoveTime);
     renderMoveRows(stats);
   }
+
+  renderAnswer(state.solutions);
 };
 
 // ---------- Ruffle (effects) ----------
