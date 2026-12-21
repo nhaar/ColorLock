@@ -1,3 +1,17 @@
+:root {
+  --bg: #292B37;
+  --bg-raised: #343746;
+  --bg-sunken: #1f212a;
+  --text: #ECEEF4;
+  --text-muted: #A9AEC0;
+  --border: #4A4E63;
+  --accent: #6C8CFF;
+  --accent-hover: #859fff;
+  --accent-active: #5373ec;
+  --on-accent: #ffffff;
+  --error: #ff8a8a;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -5,6 +19,8 @@
 body {
   margin: 0;
   font-family: system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
 }
 
 .layout {
@@ -19,8 +35,9 @@ body {
   position: relative;
   width: 100%;
   aspect-ratio: 760 / 480;
-  background: #111;
-  color: #ddd;
+  background: var(--bg-sunken);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -38,6 +55,7 @@ body {
   place-items: center;
   font-size: 1.25rem;
   letter-spacing: 0.04em;
+  color: var(--text-muted);
 }
 
 .game-frame[data-phase="playing"] .placeholder {
@@ -45,12 +63,13 @@ body {
 }
 
 .game-frame[data-phase="error"] .placeholder {
-  color: #ff8a8a;
+  color: var(--error);
 }
 
 .side h2 {
   margin-top: 0;
   font-size: 1.1rem;
+  color: var(--text);
 }
 
 .keys {
@@ -66,7 +85,9 @@ kbd {
   min-width: 3.5rem;
   margin-right: 0.5rem;
   padding: 0.15rem 0.5rem;
-  border: 1px solid #888;
+  background: var(--bg-raised);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-bottom-width: 2px;
   border-radius: 4px;
   text-align: center;
@@ -76,7 +97,7 @@ kbd {
 
 .stats dt {
   font-size: 0.8rem;
-  opacity: 0.7;
+  color: var(--text-muted);
   margin-top: 0.75rem;
 }
 
@@ -105,6 +126,7 @@ kbd {
 .side h3 {
   margin: 1rem 0 0;
   font-size: 0.95rem;
+  color: var(--text);
 }
 
 .timer {
@@ -123,7 +145,12 @@ kbd {
 .move-table td {
   padding: 0.2rem 0.5rem;
   text-align: right;
-  border-bottom: 1px solid #ddd;
+  border-bottom: 1px solid var(--border);
+}
+
+.move-table th {
+  color: var(--text-muted);
+  font-weight: 600;
 }
 
 .move-table th:first-child,
@@ -137,4 +164,46 @@ kbd {
   font-family: ui-monospace, monospace;
   font-size: 0.85rem;
   overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+/* ---------- Buttons ---------- */
+
+button,
+.btn {
+  appearance: none;
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+button:hover,
+.btn:hover {
+  background: var(--accent-hover);
+}
+
+button:active,
+.btn:active {
+  background: var(--accent-active);
+}
+
+button:focus-visible,
+.btn:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+button:disabled,
+.btn:disabled {
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  border-color: var(--border);
+  cursor: not-allowed;
 }
