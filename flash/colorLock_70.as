@@ -119,7 +119,7 @@ function loadBoardFromParam()
       counts[d] = counts[d] + 1;
       i = i + 1;
    }
-   // exactly one empty, one red, two each of green / yellow / blue
+   // exactly one empty, one green, two each of red / yellow / blue
    if(counts[0] != 1 || counts[1] != 2 || counts[2] != 2 || counts[3] != 2 || counts[4] != 1)
    {
       return false;
