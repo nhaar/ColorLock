@@ -57,8 +57,12 @@ type Solutions = readonly (readonly Move[])[];
 
 type State = Readonly<{
   phase: Phase;
-  games: number;
-  lastAction: string;
+  /** Games started, including restarts */
+  started: number;
+  /** Total time in ms of each finished game */
+  completionTimes: readonly number[];
+  /** Message shown when loading failed */
+  error: string | null;
   /** Initial position of the current game */
   board: Board | null;
   game: Game | null;
@@ -78,8 +82,9 @@ type Action =
 
 const initialState: State = {
   phase: "waiting",
-  games: 0,
-  lastAction: "None",
+  started: 0,
+  completionTimes: [],
+  error: null,
   board: null,
   game: null,
   solutions: null,
@@ -93,21 +98,18 @@ const reduce = (state: State, action: Action): State => {
       return {
         ...state,
         phase: "loading",
-        games: state.games + 1,
+        started: state.started + 1,
+        error: null,
         board: action.board,
         game: null,
         solutions: null,
       };
     case "game-loaded":
-      return { ...state, phase: "playing", lastAction: "Started new game" };
+      return { ...state, phase: "playing" };
     case "load-failed":
-      return { ...state, phase: "error", lastAction: action.error };
+      return { ...state, phase: "error", error: action.error };
     case "game-started":
-      return {
-        ...state,
-        game: { startedAt: action.start, moves: [], solved: false },
-        lastAction: "Game started",
-      };
+      return { ...state, game: { startedAt: action.start, moves: [], solved: false } };
     case "game-move": {
       const { game } = state;
       // ignore moves with no active game, and lock the state once solved
@@ -119,21 +121,19 @@ const reduce = (state: State, action: Action): State => {
           moves: [...game.moves, { move: action.move, time: action.time }],
           solved: action.solved,
         },
-        lastAction: action.solved ? "Game Cleared" : `Move ${action.move}`,
+        completionTimes: action.solved
+          ? [...state.completionTimes, action.time - game.startedAt]
+          : state.completionTimes,
       };
     }
     case "show-solution":
       if (!state.board) return state;
-      return {
-        ...state,
-        solutions: solveBoard(state.board),
-        lastAction: "Revealed solution",
-      };
+      return { ...state, solutions: solveBoard(state.board) };
     case "restart":
       // nothing to restart until a game has been dealt
       if (!state.board) return state;
-      // same board, but it counts as another game played
-      return { ...state, phase: "loading", games: state.games + 1, game: null };
+      // same board, but it counts as another game started
+      return { ...state, phase: "loading", started: state.started + 1, error: null, game: null };
   }
 };
 
@@ -224,6 +224,9 @@ const computeStats = (game: Game): GameStats | null => {
   };
 };
 
+const averageCompletionTime = (times: readonly number[]): number | null =>
+  times.length === 0 ? null : times.reduce((a, b) => a + b, 0) / times.length;
+
 // ---------- DOM (effects) ----------
 
 const byId = <T extends HTMLElement>(id: string): T => {
@@ -238,9 +241,8 @@ const dom = {
 
   sessionLive: byId<HTMLElement>("session-live"),
   liveTimer: byId<HTMLElement>("live-timer"),
-  status: byId<HTMLElement>("stat-status"),
   games: byId<HTMLElement>("stat-games"),
-  message: byId<HTMLElement>("stat-message"),
+  avgTime: byId<HTMLElement>("stat-avg-time"),
 
   gameStats: byId<HTMLElement>("game-stats"),
   totalTime: byId<HTMLElement>("game-total-time"),
@@ -288,13 +290,14 @@ const renderAnswer = (solutions: Solutions | null): void => {
 const render = (state: State): void => {
   dom.frame.dataset.phase = state.phase;
   dom.placeholder.textContent =
-    state.phase === "error" ? state.lastAction : phaseLabel[state.phase];
+    state.phase === "error" ? (state.error ?? phaseLabel.error) : phaseLabel[state.phase];
 
   // add timer once a game is live
   dom.sessionLive.hidden = !isLive(state.game);
-  dom.status.textContent = phaseLabel[state.phase];
-  dom.games.textContent = String(state.games);
-  dom.message.textContent = state.lastAction;
+  dom.games.textContent = `${state.completionTimes.length}/${state.started}`;
+
+  const avg = averageCompletionTime(state.completionTimes);
+  dom.avgTime.textContent = avg === null ? "---" : formatSeconds(avg);
 
   // game stats are shown upon completing a game
   const stats = state.game?.solved ? computeStats(state.game) : null;
