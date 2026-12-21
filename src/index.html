@@ -27,7 +27,17 @@
             <dt>Number of moves</dt>
             <dd id="answer-moves"></dd>
           </dl>
-          <h3>Solutions</h3>
+          <div class="heading-row">
+            <h3>Solutions</h3>
+            <span class="tooltip">
+              <button type="button" class="tooltip-trigger" aria-label="About solutions" aria-describedby="solutions-tip">
+                <img src="./assets/question.svg" alt="" width="20" height="20" />
+              </button>
+              <span id="solutions-tip" role="tooltip" class="tooltip-content">
+                Each number corresponds to a click. Numbers 1-4 correspond to a click on the OUTER ring, starting at the top right and going clockwise. So 1 is top right, 2 is bottom right. Numbers 5-8 correspond to a click on the INNER ring, in the same fashion as outer. 5 is top right, 6 and is bottom right...
+              </span>
+            </span>
+          </div>
           <ol id="answer-list" class="solutions"></ol>
         </section>
       </aside>

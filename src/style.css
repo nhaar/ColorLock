@@ -184,11 +184,6 @@ button,
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-button:hover,
-.btn:hover {
-  background: var(--accent-hover);
-}
-
 button:active,
 .btn:active {
   background: var(--accent-active);
@@ -206,4 +201,68 @@ button:disabled,
   color: var(--text-muted);
   border-color: var(--border);
   cursor: not-allowed;
+}
+
+.heading-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.heading-row h3 {
+  margin: 0;
+}
+
+.tooltip {
+  position: relative;
+  display: inline-flex;
+}
+
+.tooltip-trigger {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  opacity: 0.6;
+  cursor: help;
+}
+
+.tooltip-trigger:hover,
+.tooltip-trigger:focus-visible {
+  opacity: 1;
+}
+
+.tooltip-content {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  min-width: 12rem;
+  max-width: 16rem;
+  min-height: 2rem; /* keeps the box visible while the text is blank */
+  padding: 0.5rem 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+  background: Canvas;
+  color: CanvasText;
+  font-size: 0.85rem;
+  font-weight: normal;
+  line-height: 1.4;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.tooltip:hover .tooltip-content,
+.tooltip:focus-within .tooltip-content {
+  visibility: visible;
+  opacity: 1;
+}
+
+.tooltip-trigger img {
+  display: block; /* removes the inline baseline gap */
 }
