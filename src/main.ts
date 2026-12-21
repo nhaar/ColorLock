@@ -78,7 +78,8 @@ type Action =
   | { type: "game-started"; start: number }
   | { type: "game-move"; move: number; time: number; solved: boolean }
   | { type: "show-solution" }
-  | { type: "restart" };
+  | { type: "restart" }
+  | { type: "reset" };
 
 const initialState: State = {
   phase: "waiting",
@@ -109,6 +110,7 @@ const reduce = (state: State, action: Action): State => {
     case "load-failed":
       return { ...state, phase: "error", error: action.error };
     case "game-started":
+      if (state.phase === "waiting") return state;
       return { ...state, game: { startedAt: action.start, moves: [], solved: false } };
     case "game-move": {
       const { game } = state;
@@ -134,6 +136,8 @@ const reduce = (state: State, action: Action): State => {
       if (!state.board) return state;
       // same board, but it counts as another game started
       return { ...state, phase: "loading", started: state.started + 1, error: null, game: null };
+    case "reset":
+      return { ...state, phase: "waiting", error: null, board: null, game: null, solutions: null };
   }
 };
 
@@ -155,6 +159,8 @@ const keyToAction = (e: KeyboardEvent, newBoard: () => Board): Action | null => 
       return { type: "show-solution" };
     case "KeyR":
       return { type: "restart" };
+    case "Escape":
+      return { type: "reset" };
     default:
       return null;
   }
@@ -349,11 +355,13 @@ const loadScript = (src: string): Promise<void> =>
     document.head.appendChild(script);
   });
 
-const loadRuffle = async (): Promise<RufflePlayerElement> => {
+const loadRuffleScript = async (): Promise<void> => {
   // Must be set before ruffle.js runs so it finds its .wasm chunks.
   window.RufflePlayer = { ...window.RufflePlayer, config: { publicPath: RUFFLE_BASE } };
   await loadScript(`${RUFFLE_BASE}ruffle.js`);
+};
 
+const createPlayer = (): RufflePlayerElement => {
   const player = window.RufflePlayer?.newest?.()?.createPlayer();
   if (!player) throw new Error("Ruffle failed to initialise");
   return player;
@@ -387,6 +395,8 @@ const start = async (): Promise<void> => {
   let timerId: number | null = null;
   /** Board from the URL when loaded, to skip generating first one */
   let pendingBoard: Board | null = readBoardFromUrl();
+  /** Incremented on every load and reset, used to ignore superseded load callbacks that ran out of synch */
+  let loadToken = 0;
 
   const loadGame = (p: RufflePlayerElement, board: Board): Promise<void> =>
     p.load({
@@ -424,10 +434,27 @@ const start = async (): Promise<void> => {
       writeBoardToUrl(action.board);
     }
 
+    if (action.type === "reset" && player) {
+      loadToken++; // invalidate any out of synch load
+      player.remove();
+      try {
+        player = createPlayer();
+        dom.frame.appendChild(player);
+      } catch (e) {
+        player = null;
+        dispatch({ type: "load-failed", error: toMessage(e) });
+      }
+    }
+
     if (player && needsGameLoad(action, state)) {
+      const token = ++loadToken;
       loadGame(player, state.board).then(
-        () => dispatch({ type: "game-loaded" }),
-        (e) => dispatch({ type: "load-failed", error: toMessage(e) }),
+        () => {
+          if (token === loadToken) dispatch({ type: "game-loaded" });
+        },
+        (e) => {
+          if (token === loadToken) dispatch({ type: "load-failed", error: toMessage(e) });
+        },
       );
     }
   };
@@ -447,7 +474,8 @@ const start = async (): Promise<void> => {
   });
 
   try {
-    player = await loadRuffle();
+    await loadRuffleScript();
+    player = createPlayer();
     dom.frame.appendChild(player);
     dispatch({ type: "ruffle-ready" });
   } catch (e) {
