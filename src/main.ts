@@ -224,8 +224,24 @@ const computeStats = (game: Game): GameStats | null => {
   };
 };
 
-const averageCompletionTime = (times: readonly number[]): number | null =>
-  times.length === 0 ? null : times.reduce((a, b) => a + b, 0) / times.length;
+type SessionStats = Readonly<{
+  best: number;
+  worst: number;
+  mean: number;
+  stdev: number;
+}>;
+
+const computeSessionStats = (times: readonly number[]): SessionStats | null => {
+  if (times.length === 0) return null;
+  const mean = times.reduce((a, b) => a + b, 0) / times.length;
+  const variance = times.reduce((a, b) => a + (b - mean) ** 2, 0) / times.length;
+  return {
+    best: Math.min(...times),
+    worst: Math.max(...times),
+    mean,
+    stdev: Math.sqrt(variance),
+  };
+};
 
 // ---------- DOM (effects) ----------
 
@@ -243,6 +259,9 @@ const dom = {
   liveTimer: byId<HTMLElement>("live-timer"),
   games: byId<HTMLElement>("stat-games"),
   avgTime: byId<HTMLElement>("stat-avg-time"),
+  bestTime: byId<HTMLElement>("stat-best-time"),
+  worstTime: byId<HTMLElement>("stat-worst-time"),
+  stdevTime: byId<HTMLElement>("stat-stdev-time"),
 
   gameStats: byId<HTMLElement>("game-stats"),
   totalTime: byId<HTMLElement>("game-total-time"),
@@ -296,8 +315,13 @@ const render = (state: State): void => {
   dom.sessionLive.hidden = !isLive(state.game);
   dom.games.textContent = `${state.completionTimes.length}/${state.started}`;
 
-  const avg = averageCompletionTime(state.completionTimes);
-  dom.avgTime.textContent = avg === null ? "---" : formatSeconds(avg);
+  const session = computeSessionStats(state.completionTimes);
+  const fmt = (ms: number | undefined): string =>
+    ms === undefined ? "---" : formatSeconds(ms);
+  dom.avgTime.textContent = fmt(session?.mean);
+  dom.bestTime.textContent = fmt(session?.best);
+  dom.worstTime.textContent = fmt(session?.worst);
+  dom.stdevTime.textContent = fmt(session?.stdev);
 
   // game stats are shown upon completing a game
   const stats = state.game?.solved ? computeStats(state.game) : null;
