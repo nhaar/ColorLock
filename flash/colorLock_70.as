@@ -96,8 +96,6 @@ function buildOuter()
    }
 }
 // NEW: reads the starting position from the "startBoard" parameter (FlashVar).
-// Format: 8 digits, outer ring slots 1-4 then inner ring slots 1-4
-// (0 empty, 1 green, 2 yellow, 3 blue, 4 red), e.g. "41230312"
 // if the parameter is present and valid, fills outer/inner and returns true.
 // otherwise returns false and changes nothing.
 function loadBoardFromParam()
